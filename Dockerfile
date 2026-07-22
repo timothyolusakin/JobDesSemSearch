@@ -30,5 +30,6 @@ COPY . .
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONPATH=/app:$PYTHONPATH
 
-# Default command - runs from /app directory
-CMD ["python", "main.py"]
+# Default command - runs the interactive CLI
+# Override with: docker run ... python main.py (for batch mode)
+CMD ["python", "cli.py"]
