@@ -30,13 +30,22 @@ class CVJobMatcherService:
             req_skills = jd_skills[cat]
             cand_skills = cv_skills[cat]
 
-            matched = req_skills.intersection(cand_skills)
-            missing = req_skills.difference(cand_skills)
+            # Normalize skills to lowercase for comparison
+            req_skills_lower = {skill.lower() for skill in req_skills}
+            cand_skills_lower = {skill.lower() for skill in cand_skills}
+
+            # Find matched and missing skills (using lowercase comparison)
+            matched_lower = req_skills_lower.intersection(cand_skills_lower)
+            missing_lower = req_skills_lower.difference(cand_skills_lower)
+
+            # Map back to original case for display
+            matched = {skill for skill in req_skills if skill.lower() in matched_lower}
+            missing = {skill for skill in req_skills if skill.lower() in missing_lower}
 
             total_jd_skills += len(req_skills)
             total_matched_skills += len(matched)
 
-            cat_score = (len(matched) / len(req_skills)) if req_skills else 1.0
+            cat_score = (len(matched) / len(req_skills)) if req_skills else 0.0
 
             category_reports[cat] = CategoryReport(
                 score=cat_score,
