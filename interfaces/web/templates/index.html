@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JobDesSemSearch - Semantic CV & Job Description Matcher</title>
+    <link rel="stylesheet" href="{{ url_for('web.static', filename='style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- Navigation / Header -->
+        <header class="header">
+            <div class="brand">
+                <div class="logo-icon">🎯</div>
+                <div>
+                    <h1>JobDesSemSearch</h1>
+                    <p class="subtitle">Domain-Driven Semantic Search & Candidate Strength Analyzer</p>
+                </div>
+            </div>
+
+            <!-- Visitor & Usage Analytics Badge -->
+            <div class="analytics-badge" title="Live Visitor & Evaluation Metrics">
+                <div class="metric-chip">
+                    <span class="metric-icon">👁️</span>
+                    <span class="metric-value">{{ metrics.total_visits }}</span>
+                    <span class="metric-label">Visits</span>
+                </div>
+                <div class="metric-divider"></div>
+                <div class="metric-chip">
+                    <span class="metric-icon">⚡</span>
+                    <span class="metric-value">{{ metrics.total_matches }}</span>
+                    <span class="metric-label">Matches</span>
+                </div>
+            </div>
+
+        </header>
+
+        {% if error_message %}
+        <div class="alert alert-error">
+            <span>⚠️ {{ error_message }}</span>
+        </div>
+        {% endif %}
+
+        <!-- Input Form Section -->
+        <section class="card form-card">
+            <form action="{{ url_for('web.match') }}" method="POST" class="matcher-form">
+                <div class="form-grid-header">
+                    <div class="form-group">
+                        <label for="taxonomy" class="form-label">Domain Role Taxonomy</label>
+                        <select name="taxonomy" id="taxonomy" class="form-select">
+                            {% for tax in taxonomies %}
+                            <option value="{{ tax }}" {% if tax==selected_taxonomy %}selected{% endif %}>{{ tax }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="semantic_weight" class="form-label">
+                            Semantic Weight: <span id="weight_val">{{ '%.0f'|format(semantic_weight * 100) }}%</span>
+                        </label>
+                        <input type="range" name="semantic_weight" id="semantic_weight" min="0" max="1" step="0.05"
+                            value="{{ semantic_weight }}" class="form-range"
+                            oninput="document.getElementById('weight_val').textContent = Math.round(this.value * 100) + '%'">
+                        <div class="range-labels">
+                            <span>Keyword Focused (0%)</span>
+                            <span>Balanced (50%)</span>
+                            <span>Semantic Focused (100%)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-grid-textareas">
+                    <div class="form-group">
+                        <label for="cv_text" class="form-label">Candidate CV / Resume Text</label>
+                        <textarea name="cv_text" id="cv_text" class="form-textarea"
+                            placeholder="Paste the candidate's CV or resume experience here..."
+                            required>{{ cv_text }}</textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="jd_text" class="form-label">Job Description (JD) Text</label>
+                        <textarea name="jd_text" id="jd_text" class="form-textarea"
+                            placeholder="Paste the target job description requirements here..."
+                            required>{{ jd_text }}</textarea>
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        <span>✨ Run Match & Extract Candidate Strengths</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Evaluation Results Display -->
+        {% if result %}
+        <section class="results-container">
+
+            <!-- Scores Dashboard Grid -->
+            <div class="scores-grid">
+                <!-- Overall Match Card -->
+                <div class="card score-card primary-score">
+                    <div class="score-header">Overall Match Score</div>
+                    <div class="score-number">{{ '%.1f'|format(result.final_score * 100) }}%</div>
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill fill-primary" style="width: {{ result.final_score * 100 }}%">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Semantic Score Card -->
+                <div class="card score-card">
+                    <div class="score-header">Semantic Alignment</div>
+                    <div class="score-number">{{ '%.1f'|format(result.semantic_score * 100) }}%</div>
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill fill-semantic" style="width: {{ result.semantic_score * 100 }}%">
+                        </div>
+                    </div>
+                    <div class="score-footer">Contextual Sentence Embedding Similarity</div>
+                </div>
+
+                <!-- Skill Coverage Card -->
+                <div class="card score-card">
+                    <div class="score-header">Skill Coverage</div>
+                    <div class="score-number">{{ '%.1f'|format(result.skill_score * 100) }}%</div>
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill fill-skill" style="width: {{ result.skill_score * 100 }}%"></div>
+                    </div>
+                    <div class="score-footer">Taxonomy Domain Skill Match</div>
+                </div>
+            </div>
+
+            <!-- Candidate Archetype & Strength Profile -->
+            {% if result.strength_profile %}
+            <div class="card strength-profile-card">
+                <div class="section-title-row">
+                    <h2>Candidate Strength & Archetype Profile</h2>
+                    <div class="archetype-badge">
+                        <span class="badge-label">Primary Role Archetype</span>
+                        <span class="badge-title">{{ result.strength_profile.primary_archetype }}</span>
+                    </div>
+                </div>
+
+                <!-- Value-Add Bonus Skills -->
+                {% if result.strength_profile.value_add_strengths %}
+                <div class="value-add-box">
+                    <div class="value-add-title">⭐ Value-Add Bonus Skills (Exceeding JD Requirements):</div>
+                    <div class="tag-cloud">
+                        {% for bonus_skill in result.strength_profile.value_add_strengths %}
+                        <span class="tag tag-bonus">{{ bonus_skill }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- Top Strengths Cards -->
+                <h3>Top Demonstrated Strengths & Direct Evidence</h3>
+                <div class="strengths-grid">
+                    {% for strength in result.strength_profile.top_strengths %}
+                    <div class="strength-item-card">
+                        <div class="strength-card-header">
+                            <span class="strength-index">#{{ loop.index }}</span>
+                            <span class="strength-title">{{ strength.title }}</span>
+                            <span class="strength-score">{{ '%.1f'|format(strength.similarity_score * 100) }}%
+                                Match</span>
+                        </div>
+                        <div class="strength-category">Category: <strong>{{ strength.category }}</strong></div>
+
+                        <div class="evidence-block">
+                            <div class="evidence-label">📄 Direct CV Evidence Quote:</div>
+                            <blockquote class="quote-cv">"{{ strength.cv_evidence }}"</blockquote>
+                        </div>
+
+                        <div class="evidence-block">
+                            <div class="evidence-label">🎯 Matched Job Requirement:</div>
+                            <blockquote class="quote-jd">"{{ strength.matched_requirement }}"</blockquote>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Category Breakdown Grid -->
+            <div class="card category-breakdown-card">
+                <h2>Domain Category Skill Breakdown</h2>
+                <div class="categories-grid">
+                    {% for cat_name, cat_report in result.category_reports.items() %}
+                    <div class="category-card">
+                        <div class="category-header">
+                            <h3>{{ cat_name }}</h3>
+                            <span class="category-score-badge">{{ '%.0f'|format(cat_report.score * 100) }}%</span>
+                        </div>
+
+                        <div class="skill-section">
+                            <div class="skill-list-title matched-title">✓ Matched Skills:</div>
+                            {% if cat_report.matched %}
+                            <div class="tag-cloud">
+                                {% for m_skill in cat_report.matched %}
+                                <span class="tag tag-matched">{{ m_skill }}</span>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <div class="none-text">None detected</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="skill-section">
+                            <div class="skill-list-title missing-title">✗ Missing Skills:</div>
+                            {% if cat_report.missing %}
+                            <div class="tag-cloud">
+                                {% for miss_skill in cat_report.missing %}
+                                <span class="tag tag-missing">{{ miss_skill }}</span>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <div class="none-text">All required skills present</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+        </section>
+        {% endif %}
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>JobDesSemSearch &copy; {{ 2026 }} &bull;</p>
+        </footer>
+    </div>
+</body>
+
+</html>

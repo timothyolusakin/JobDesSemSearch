@@ -37,3 +37,10 @@ class MatchResult:
     skill_score: float
     category_reports: dict[str, CategoryReport]
     strength_profile: CandidateStrengthProfile | None = None
+
+
+@dataclass(frozen=True)
+class VisitorMetrics:
+    total_visits: int
+    total_matches: int
+    unique_visitors: int
