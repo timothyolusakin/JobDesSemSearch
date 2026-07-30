@@ -1,6 +1,6 @@
 from __future__ import annotations
 from domain.models import CandidateStrength, CandidateStrengthProfile
-from domain.taxonomies import BaseTaxonomy, DataScience, DataEngineering, AnalyticsEngineering
+from domain.taxonomies import BaseTaxonomy
 from infrastructure.chunker import TextChunker
 from infrastructure.extractor import SpaCySkillExtractor
 from infrastructure.semantic import SBERTSemanticMatcher
@@ -9,17 +9,17 @@ from infrastructure.semantic import SBERTSemanticMatcher
 class CandidateStrengthAnalyzer:
     """Service for analyzing candidate strengths with JD mapping."""
 
-    KNOWN_TAXONOMIES: list[type[BaseTaxonomy]] = [DataScience, DataEngineering, AnalyticsEngineering]
-
     def __init__(
         self,
         skill_extractor: SpaCySkillExtractor,
         semantic_matcher: SBERTSemanticMatcher,
-        chunker: TextChunker | None = None
+        chunker: TextChunker | None = None,
+        all_taxonomies: dict[str, dict[str, list[str]]] | None = None
     ) -> None:
         self.skill_extractor = skill_extractor
         self.semantic_matcher = semantic_matcher
         self.chunker = chunker or TextChunker()
+        self.all_taxonomies = all_taxonomies or {}
 
     def analyze_profile(self, cv_text: str, jd_text: str) -> CandidateStrengthProfile:
         cv_chunks = self.chunker.chunk_text(cv_text)
@@ -145,17 +145,20 @@ class CandidateStrengthAnalyzer:
         return "Core Technical Alignment"
 
     def _determine_archetype(self, cv_text: str) -> str:
-        """Score CV against predefined domain taxonomies to identify primary role persona."""
+        """Score CV against dynamic taxonomies to identify primary role persona."""
+        if not self.all_taxonomies:
+            return "Technical Specialist"
+
         taxonomy_scores: dict[str, int] = {}
-        for tax_cls in self.KNOWN_TAXONOMIES:
-            instance = tax_cls()
+        for tax_name, categories in self.all_taxonomies.items():
+            instance = BaseTaxonomy(categories=categories)
             extractor = SpaCySkillExtractor(taxonomy=instance)
             cv_skills = extractor.extract_skills(cv_text)
             total_matches = sum(len(skills) for skills in cv_skills.values())
-            name = getattr(instance, "role_name", tax_cls.__name__)
-            taxonomy_scores[name] = total_matches
+            taxonomy_scores[tax_name] = total_matches
 
-        best_archetype = max(taxonomy_scores, key=taxonomy_scores.get) if taxonomy_scores else "Data Professional"
+        best_archetype = max(taxonomy_scores, key=taxonomy_scores.get) if taxonomy_scores else "Technical"
         if taxonomy_scores.get(best_archetype, 0) == 0:
             return "Technical Specialist"
         return f"{best_archetype} Specialist"
+

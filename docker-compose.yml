@@ -1,17 +1,33 @@
 services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: jobdes_postgres
+    environment:
+      POSTGRES_DB: jobdes_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
   job-des-sem-search:
     build:
       context: .
       dockerfile: Dockerfile
     environment:
       - PYTHONUNBUFFERED=1
+      - DATABASE_URL=postgresql://postgres:postgrespassword@postgres:5432/jobdes_db
     ports:
       - "8285:8285"
-
     volumes:
       - .:/app
     working_dir: /app
     stdin_open: true
     tty: true
     command: python app.py
+    depends_on:
+      - postgres
 
+volumes:
+  postgres_data:

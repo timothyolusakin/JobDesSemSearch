@@ -44,3 +44,43 @@ class VisitorMetrics:
     total_visits: int
     total_matches: int
     unique_visitors: int
+
+
+from enum import Enum
+from typing import Dict, List, Optional
+
+
+class ActionType(str, Enum):
+    ADDED = "ADDED"
+    EDITED = "EDITED"
+    ROLLBACK = "ROLLBACK"
+
+
+@dataclass(frozen=True)
+class TaxonomyEvent:
+    action_type: ActionType
+    target_taxonomy: str
+    updated_by: str = "system"
+
+
+class TaxonomyAggregate:
+    """Aggregate Root enforcing taxonomy state invariants."""
+
+    def __init__(self, taxonomies: Optional[Dict[str, Dict[str, List[str]]]] = None):
+        self._taxonomies: Dict[str, Dict[str, List[str]]] = taxonomies or {}
+
+    def get_taxonomy(self, name: str) -> Optional[Dict[str, List[str]]]:
+        return self._taxonomies.get(name)
+
+    def add_taxonomy(self, name: str, categories: Dict[str, List[str]]):
+        if name in self._taxonomies:
+            raise ValueError(f"Domain Error: Taxonomy '{name}' already exists.")
+        self._taxonomies[name] = categories
+
+    def update_taxonomy(self, name: str, categories: Dict[str, List[str]]):
+        if name not in self._taxonomies:
+            raise ValueError(f"Domain Error: Taxonomy '{name}' does not exist.")
+        self._taxonomies[name] = categories
+
+    def to_dict(self) -> dict:
+        return self._taxonomies

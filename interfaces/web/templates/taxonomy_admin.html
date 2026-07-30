@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taxonomy Management & Version History - JobDesSemSearch</title>
+    <link rel="stylesheet" href="{{ url_for('web.static', filename='style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        .admin-nav {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .admin-grid {
+            display: grid;
+            grid-template-columns: 1.2fr 1fr;
+            gap: 24px;
+        }
+        @media (max-width: 900px) {
+            .admin-grid { grid-template-columns: 1fr; }
+        }
+        .json-editor {
+            font-family: monospace;
+            min-height: 280px;
+            background-color: #090d16;
+            color: #38bdf8;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #1e293b;
+            font-size: 0.9rem;
+        }
+        .timeline {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            max-height: 500px;
+            overflow-y: auto;
+            padding-right: 6px;
+        }
+        .timeline-item {
+            background: #0f172a;
+            border: 1px solid #1e293b;
+            border-radius: 10px;
+            padding: 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .action-badge {
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .action-ADDED { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+        .action-EDITED { background: rgba(99, 102, 241, 0.2); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.4); }
+        .action-ROLLBACK { background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); }
+        .version-num {
+            font-weight: 800;
+            color: #818cf8;
+        }
+        .btn-rollback {
+            background-color: rgba(245, 158, 11, 0.15);
+            color: #fcd34d;
+            border: 1px solid rgba(245, 158, 11, 0.4);
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-rollback:hover {
+            background-color: rgba(245, 158, 11, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="brand">
+                <div class="logo-icon">📚</div>
+                <div>
+                    <h1>Dynamic Taxonomy Management & Audit System</h1>
+                    <p class="subtitle">Version-Controlled PostgreSQL Event Sourcing Architecture</p>
+                </div>
+            </div>
+            <a href="{{ url_for('web.index') }}" class="btn btn-primary" style="padding: 8px 16px; font-size: 0.85rem; text-decoration: none;">
+                ← Back to Matcher App
+            </a>
+        </header>
+
+        <div class="admin-grid">
+            <!-- Left: Add / Edit Taxonomy Form -->
+            <div class="card">
+                <h2>Create or Update Taxonomy</h2>
+                <p class="subtitle" style="margin-bottom: 16px;">
+                    Changes are saved as immutable, append-only version snapshots in PostgreSQL.
+                </p>
+
+                <form action="{{ url_for('web.save_taxonomy') }}" method="POST">
+                    <div class="form-group" style="margin-bottom: 16px;">
+                        <label for="taxonomy_name" class="form-label">Taxonomy Name</label>
+                        <input type="text" name="taxonomy_name" id="taxonomy_name" class="form-select" placeholder="e.g., Data Engineering or MLOps Engineering" required>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 20px;">
+                        <label for="categories_json" class="form-label">Categories & Skills (JSON format)</label>
+                        <textarea name="categories_json" id="categories_json" class="json-editor" required>{
+  "Machine Learning": ["PyTorch", "XGBoost", "Scikit-Learn"],
+  "Infrastructure": ["Docker", "Kubernetes", "Terraform"]
+}</textarea>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">
+                            💾 Save Taxonomy Snapshot
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Right: Audit Version History & Rollback -->
+            <div class="card">
+                <h2>Version Audit Log & Rollbacks</h2>
+                <p class="subtitle" style="margin-bottom: 16px;">
+                    Every mutation is logged with zero deletion. Restoring a version appends a new snapshot.
+                </p>
+
+                <div class="timeline">
+                    {% for v in history %}
+                    <div class="timeline-item">
+                        <div>
+                            <span class="version-num">V{{ v.version }}</span> &bull; 
+                            <span class="action-badge action-{{ v.action_type }}">{{ v.action_type }}</span>
+                            <div style="font-size: 0.85rem; color: #9ca3af; margin-top: 4px;">
+                                Target: <strong>{{ v.target_taxonomy }}</strong> &bull; By: <strong>{{ v.updated_by }}</strong>
+                            </div>
+                        </div>
+
+                        <div>
+                            <form action="{{ url_for('web.rollback_taxonomy') }}" method="POST" style="margin: 0;">
+                                <input type="hidden" name="version" value="{{ v.version }}">
+                                <button type="submit" class="btn-rollback" title="Restore snapshot state of Version {{ v.version }} as a new append-only version">
+                                    ↺ Restore V{{ v.version }} State
+                                </button>
+                            </form>
+
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>JobDesSemSearch &copy; 2026 &bull; Audit-Enforced Event Sourcing Taxonomy Architecture</p>
+        </footer>
+    </div>
+</body>
+</html>

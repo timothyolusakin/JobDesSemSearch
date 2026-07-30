@@ -1,5 +1,5 @@
 import unittest
-from domain.taxonomies import DataScience
+from domain.taxonomies import BaseTaxonomy, DEFAULT_TAXONOMIES
 from infrastructure.extractor import SpaCySkillExtractor
 from infrastructure.semantic import SBERTSemanticMatcher
 from infrastructure.chunker import TextChunker
@@ -11,14 +11,15 @@ class TestCandidateStrengthAnalyzer(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.taxonomy = DataScience()
+        cls.taxonomy = BaseTaxonomy(categories=DEFAULT_TAXONOMIES["Data Science"])
         cls.extractor = SpaCySkillExtractor(taxonomy=cls.taxonomy)
         cls.semantic_matcher = SBERTSemanticMatcher()
         cls.chunker = TextChunker()
         cls.analyzer = CandidateStrengthAnalyzer(
             skill_extractor=cls.extractor,
             semantic_matcher=cls.semantic_matcher,
-            chunker=cls.chunker
+            chunker=cls.chunker,
+            all_taxonomies=DEFAULT_TAXONOMIES
         )
 
     def test_chunker_splitting(self):
@@ -44,6 +45,7 @@ class TestCandidateStrengthAnalyzer(unittest.TestCase):
             skill_extractor=self.extractor,
             semantic_matcher=self.semantic_matcher
         )
+        matcher.strength_analyzer.all_taxonomies = DEFAULT_TAXONOMIES
         result = matcher.evaluate(cv, jd)
 
         self.assertIsNotNone(result.strength_profile)
@@ -54,8 +56,6 @@ class TestCandidateStrengthAnalyzer(unittest.TestCase):
         top_strength = sp.top_strengths[0]
         self.assertTrue(len(top_strength.cv_evidence) > 0)
         self.assertTrue(len(top_strength.matched_requirement) > 0)
-
-
 
 
 if __name__ == "__main__":

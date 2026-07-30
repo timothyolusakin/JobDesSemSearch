@@ -1,18 +1,23 @@
 import textwrap
-from domain.taxonomies import DataScience
+from domain.taxonomies import BaseTaxonomy
 from infrastructure.extractor import SpaCySkillExtractor
 from infrastructure.semantic import SBERTSemanticMatcher
 from application.matcher_service import CVJobMatcherService
+from application.taxonomy_service import TaxonomyApplicationService
 
 
 if __name__ == "__main__":
     import warnings
     warnings.filterwarnings("ignore", category=FutureWarning)
+
     cv = "Data Scientist experienced in Python, PyTorch, XGBoost, and deploying via FastAPI on Docker."
     jd = "Seeking a Data Scientist proficient in Machine Learning models (Scikit-Learn, XGBoost), Deep Learning with PyTorch, and API deployment using FastAPI."
 
-    # Explicitly use the DataScience domain taxonomy
-    ds_taxonomy = DataScience()
+    # Dynamically fetch taxonomy state from versioned taxonomy service
+    taxonomy_service = TaxonomyApplicationService()
+    active_taxonomies = taxonomy_service.get_active_taxonomies()
+    ds_categories = active_taxonomies.get("Data Science", {})
+    ds_taxonomy = BaseTaxonomy(categories=ds_categories)
     
     extractor = SpaCySkillExtractor(taxonomy=ds_taxonomy)
     semantic_matcher = SBERTSemanticMatcher()
@@ -22,6 +27,7 @@ if __name__ == "__main__":
         semantic_matcher=semantic_matcher,
         semantic_weight=0.50
     )
+    matcher.strength_analyzer.all_taxonomies = active_taxonomies
 
     result = matcher.evaluate(cv, jd)
 

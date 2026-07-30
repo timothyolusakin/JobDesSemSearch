@@ -5,7 +5,7 @@
 **JobDesSemSearch** is a Domain-Driven Natural Language Processing (NLP) and Semantic Search application designed to evaluate how well a candidate's CV/Resume aligns with a Job Description (JD). 
 
 Unlike traditional keyword-only search systems, **JobDesSemSearch** leverages a hybrid matching engine:
-1. **Domain-Driven Skill Taxonomies**: Identifies exact domain skills across predefined role taxonomies (*Data Engineering*, *Data Science*, *Analytics Engineering*).
+1. **Dynamic, Versioned Taxonomy System**: Stored in PostgreSQL with an append-only event sourcing version model.
 2. **Sentence-Level SBERT Semantic Embedding**: Uses `sentence-transformers` (`all-MiniLM-L6-v2`) to capture context, achievements, and implicit semantic alignment.
 3. **Candidate Strength Profiling**: Chunks text at the sentence level to extract top candidate strengths accompanied by **direct CV evidence quotes** and matched job requirements.
 4. **Privacy-Preserving Analytics**: Tracks total visits and match evaluations with SHA-256 IP anonymization.
@@ -19,15 +19,17 @@ The project strictly follows **Domain-Driven Design (DDD)** principles to decoup
 ```
 JobDesSemSearch/
 ├── domain/                      # LAYER 1: Core Domain Entities & Business Rules
-│   ├── models.py                # Value objects (MatchResult, CandidateStrengthProfile, VisitorMetrics, etc.)
-│   └── taxonomies.py            # Predefined domain skill taxonomies (Data Science, Data Engineering, etc.)
+│   ├── models.py                # Value objects (MatchResult, TaxonomyAggregate, TaxonomyEvent, VisitorMetrics, etc.)
+│   └── taxonomies.py            # ITaxonomyRepository interface & BaseTaxonomy dynamic wrapper
 │
 ├── application/                 # LAYER 2: Application Use Cases & Orchestration Services
 │   ├── matcher_service.py       # CVJobMatcherService orchestration
 │   ├── strength_service.py      # CandidateStrengthAnalyzer use case
+│   ├── taxonomy_service.py      # TaxonomyApplicationService (Create, Edit, Read, Rollback)
 │   └── analytics_service.py     # Analytics & visitor tracking use case
 │
 ├── infrastructure/              # LAYER 3: External Adapters & Technical Infrastructure
+│   ├── postgres_taxonomy_repository.py # PostgreSQL taxonomy version repository (with local JSON fallback)
 │   ├── semantic.py              # SentenceTransformers (SBERT) embedding adapter
 │   ├── extractor.py             # spaCy NER skill extractor
 │   ├── chunker.py               # NLP sentence & bullet text chunker
@@ -38,92 +40,59 @@ JobDesSemSearch/
 │       ├── controllers.py       # Web HTTP route handlers & DTO mappers
 │       ├── app.py               # Flask application factory
 │       ├── templates/
-│       │   └── index.html       # HTML5 Jinja2 SSR template
+│       │   ├── index.html       # HTML5 Jinja2 SSR template
+│       │   └── taxonomy_admin.html # Web UI for editing taxonomies & version history timeline
 │       └── static/
 │           └── style.css        # Vanilla CSS design system (Dark mode & glassmorphism)
 │
 ├── tests/                       # Automated Unit Test Suite
+│   ├── test_postgres_taxonomy_repository.py # Unit tests for versioned taxonomy event sourcing
 │   ├── test_strength_service.py # Unit tests for chunking & strength profiling
 │   └── test_web_interface.py    # Unit tests for web controllers & analytics
 │
-├── app.py                       # Root launcher for web application
+├── app.py                       # Root launcher for web application (Port 8285)
 ├── cli.py                       # Interactive CLI interface
 ├── main.py                      # Batch demo script
 ├── Dockerfile                   # PyTorch CPU & spaCy container definition
-└── docker-compose.yml           # Docker orchestration configuration (Port 8285)
+└── docker-compose.yml           # Docker orchestration configuration (PostgreSQL + Flask Web)
 ```
 
 ---
 
-## 3. Features Implemented
+## 3. Dynamic Versioned Taxonomy Architecture
 
-### 3.1. Hybrid CV-JD Matcher
-- **Semantic Score**: Computes cosine similarity between sentence embeddings of CV and JD texts.
-- **Skill Score**: Computes category-by-category skill coverage using spaCy NER matching against selected role taxonomies.
-- **Weighted Overall Score**: Allows configurable weighting (default 60% semantic / 40% skill) to compute the final match percentage.
+### 3.1. Append-Only Event Sourcing Schema
+```sql
+CREATE TABLE IF NOT EXISTS taxonomy_versions (
+    id SERIAL PRIMARY KEY,
+    version INT NOT NULL UNIQUE,
+    action_type VARCHAR(50) NOT NULL,      -- 'ADDED', 'EDITED', 'ROLLBACK'
+    target_taxonomy VARCHAR(255) NOT NULL, -- Name of affected taxonomy or 'ALL'
+    data JSONB NOT NULL,                   -- Complete aggregate JSON snapshot
+    updated_by VARCHAR(255) NOT NULL DEFAULT 'system',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+```
 
-### 3.2. Chunk-Level Candidate Strength & Archetype Profiling
-- **Sentence Chunking**: Splits CV and JD into logical bullet points and sentences.
-- **Similarity Matrix**: Generates a 2D cosine similarity matrix between all CV chunks and JD chunks.
-- **Direct Evidence Quote Extraction**: Highlights the candidate's top strengths alongside:
-  - **Primary Role Archetype** (e.g., *DataEngineering Specialist*).
-  - Exact **CV Evidence Quote** proving the accomplishment.
-  - Matched **Job Requirement Quote** from the JD.
-  - **Value-Add Bonus Skills** (skills in CV that exceed JD requirements).
-
-### 3.3. Web Interface (Server-Side Rendered)
-- Built with **Flask**, **HTML5**, and **Vanilla CSS** (zero heavy JavaScript frameworks).
-- **Dark Mode Aesthetic**: Custom Indigo/Emerald palette with glassmorphic header and cards.
-- **Interactive Controls**: Taxonomy dropdown, semantic weight slider, dual textareas.
-- **Visual Dashboards**: Score progress bars, archetype badges, strength quote callouts, and skill category tags.
-
-### 3.4. Privacy-Preserving Analytics Tracking
-- Tracks total page views (`Visits`) and evaluations run (`Matches`).
-- **IP Anonymization**: Client IP addresses are hashed using SHA-256 with a secret salt (`hashlib.sha256(f"salt_{ip}")`) before saving. No plain IP addresses are written to disk.
-- Header metrics counter badge rendered directly on the home page.
+### 3.2. Key Versioning Rules
+- **No Deletion Permitted (Audit Policy)**: Taxonomies cannot be hard-deleted. Only `ADDED`, `EDITED`, and `ROLLBACK` actions exist.
+- **Automatic Default Seeding**: If the database table is empty, Version 1 is automatically seeded with default data (*Data Engineering*, *Data Science*, *Analytics Engineering*).
+- **Instant Version Rollbacks**: Restoring a historical version appends a new snapshot version (`version = max_version + 1`) with `action_type = 'ROLLBACK'`.
 
 ---
 
-## 4. File Guide & Responsibilities
+## 4. Execution & Testing Guide
 
-| File Path | Role & Purpose |
-| :--- | :--- |
-| `domain/models.py` | Data structures: `MatchResult`, `CategoryReport`, `CandidateStrength`, `CandidateStrengthProfile`, `VisitorMetrics`. |
-| `domain/taxonomies.py` | Taxonomies for Data Science, Data Engineering, and Analytics Engineering. |
-| `application/matcher_service.py` | Orchestrates skill extraction, semantic matching, and strength evaluation. |
-| `application/strength_service.py` | Analyzes chunk similarity matrices to extract top strengths & evidence quotes. |
-| `application/analytics_service.py` | Orchestrates page visit logging and evaluation metrics increments. |
-| `infrastructure/semantic.py` | Wraps Hugging Face SBERT (`all-MiniLM-L6-v2`) for batch sentence encoding. |
-| `infrastructure/extractor.py` | Wraps spaCy (`en_core_web_sm`) for skill phrase extraction. |
-| `infrastructure/chunker.py` | Utility for breaking raw CV/JD text into clean sentence & bullet chunks. |
-| `infrastructure/analytics_repository.py` | Thread-safe, persistent JSON file store for visitor analytics. |
-| `interfaces/web/controllers.py` | Handles HTTP GET `/` and POST `/match`, hashes client IPs, maps DTOs to view models. |
-| `interfaces/web/app.py` | Flask application factory. |
-| `interfaces/web/templates/index.html` | Semantic Jinja2 template for input forms, score cards, and strength profiles. |
-| `interfaces/web/static/style.css` | Vanilla CSS styling for dark mode glassmorphism UI. |
-| `app.py` | Root web server entry point (Port 8285). |
-| `cli.py` | Interactive command-line interface. |
-| `docker-compose.yml` | Container configuration mapping port `8285:8285`. |
-
----
-
-## 5. Execution Guide
-
-### Running Web Application (Docker - Recommended)
+### Running Web Application & PostgreSQL (Docker)
 ```bash
 docker compose up --build
 ```
-> Open browser at: **`http://localhost:8285`**
+> Open matcher: **`http://localhost:8285`**  
+> Open taxonomy admin: **`http://localhost:8285/taxonomies/admin`**
 
-### Running Web Application (Local Python)
+### Running Web Application (Local Python Fallback)
 ```bash
 python app.py
-```
-> Open browser at: **`http://localhost:8285`**
-
-### Running Interactive CLI
-```bash
-docker compose run --rm job-des-sem-search python cli.py
 ```
 
 ### Running Automated Test Suite

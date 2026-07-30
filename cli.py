@@ -8,18 +8,14 @@ from __future__ import annotations
 import os
 import sys
 import textwrap
-from domain.taxonomies import DataScience, DataEngineering, BaseTaxonomy, AnalyticsEngineering
+from domain.taxonomies import BaseTaxonomy
 from infrastructure.extractor import SpaCySkillExtractor
 from infrastructure.semantic import SBERTSemanticMatcher
 from application.matcher_service import CVJobMatcherService
+from application.taxonomy_service import TaxonomyApplicationService
 from utils.text_cleaner import TextCleaner
 
-# Available taxonomies
-TAXONOMIES = {
-    "1": {"name": "DataScience", "class": DataScience, "description": "For Data Science roles"},
-    "2": {"name": "DataEngineering", "class": DataEngineering, "description": "For Data Engineering roles"},
-    "3": {"name": "AnalyticsEngineering", "class": AnalyticsEngineering, "description": "For Analytics Engineering roles"}
-}
+_taxonomy_service = TaxonomyApplicationService()
 
 
 def clear_screen():
@@ -41,34 +37,32 @@ def print_section(title: str):
     print(f"{'─' * 80}\n")
 
 
-def display_taxonomies():
-    """Display available taxonomies"""
-    print_section("Available Taxonomies")
-    for key, taxonomy_info in TAXONOMIES.items():
-        taxonomy_instance = taxonomy_info["class"]()
-        categories = taxonomy_instance.get_categories()
-        
-        print(f"  [{key}] {taxonomy_info['name']}")
-        print(f"      {taxonomy_info['description']}")
-        print(f"      Categories: {', '.join(categories.keys())}\n")
-
-
 def get_taxonomy_choice() -> tuple[str, BaseTaxonomy]:
-    """Get taxonomy selection from user"""
+    """Get taxonomy selection from user dynamically from taxonomy service."""
+    active_taxonomies = _taxonomy_service.get_active_taxonomies()
+    tax_names = list(active_taxonomies.keys())
+    
     while True:
-        print_section("Select Taxonomy")
-        display_taxonomies()
-        
+        print_section("Available Taxonomies")
+        tax_map: dict[str, str] = {}
+        for idx, name in enumerate(tax_names, 1):
+            key = str(idx)
+            tax_map[key] = name
+            categories = active_taxonomies[name]
+            print(f"  [{key}] {name}")
+            print(f"      Categories: {', '.join(categories.keys())}\n")
+
         choice = input("  Enter your choice from the above numbers: ").strip()
         
-        if choice in TAXONOMIES:
-            taxonomy_name = TAXONOMIES[choice]["name"]
-            taxonomy_instance = TAXONOMIES[choice]["class"]()
-            print(f"\n  ✓ Selected: {taxonomy_name}\n")
-            return taxonomy_name, taxonomy_instance
+        if choice in tax_map:
+            selected_name = tax_map[choice]
+            categories = active_taxonomies[selected_name]
+            taxonomy_instance = BaseTaxonomy(categories=categories)
+            print(f"\n  ✓ Selected: {selected_name}\n")
+            return selected_name, taxonomy_instance
         else:
-            valid_choices = " or ".join(TAXONOMIES.keys())
-            print(f"  ✗ Invalid choice. Please enter {valid_choices}.\n")
+            print(f"  ✗ Invalid choice. Please enter a valid number (1 to {len(tax_names)}).\n")
+
 
 
 def display_taxonomy_categories(taxonomy: BaseTaxonomy):
@@ -248,9 +242,10 @@ def run_match(cv_text: str, jd_text: str, taxonomy_name: str, semantic_weight: f
         cleaned_cv = TextCleaner.clean_for_semantic(cv_text)
         cleaned_jd = TextCleaner.clean_for_semantic(jd_text)
         
-        # Initialize taxonomy
-        taxonomy_instance = TAXONOMIES[[k for k, v in TAXONOMIES.items() 
-                                       if v["name"] == taxonomy_name][0]]["class"]()
+        # Initialize taxonomy dynamically
+        active_taxonomies = _taxonomy_service.get_active_taxonomies()
+        categories = active_taxonomies.get(taxonomy_name, {})
+        taxonomy_instance = BaseTaxonomy(categories=categories)
         
         # Initialize matcher
         extractor = SpaCySkillExtractor(taxonomy=taxonomy_instance)
@@ -260,6 +255,8 @@ def run_match(cv_text: str, jd_text: str, taxonomy_name: str, semantic_weight: f
             semantic_matcher=semantic_matcher,
             semantic_weight=semantic_weight
         )
+        matcher.strength_analyzer.all_taxonomies = active_taxonomies
+
         
         # Run matching
         result = matcher.evaluate(cleaned_cv, cleaned_jd)
