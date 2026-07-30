@@ -11,8 +11,29 @@ class CategoryReport:
 
 
 @dataclass(frozen=True)
+class CandidateStrength:
+    title: str
+    category: str
+    cv_evidence: str
+    matched_requirement: str
+    similarity_score: float
+    skills: set[str]
+
+
+
+
+@dataclass(frozen=True)
+class CandidateStrengthProfile:
+    primary_archetype: str
+    top_strengths: list[CandidateStrength]
+    category_dominance: dict[str, float]
+    value_add_strengths: list[str]
+
+
+@dataclass(frozen=True)
 class MatchResult:
     final_score: float
     semantic_score: float
     skill_score: float
     category_reports: dict[str, CategoryReport]
+    strength_profile: CandidateStrengthProfile | None = None

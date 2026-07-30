@@ -7,6 +7,7 @@ using different taxonomies and see detailed skill matching results.
 from __future__ import annotations
 import os
 import sys
+import textwrap
 from domain.taxonomies import DataScience, DataEngineering, BaseTaxonomy, AnalyticsEngineering
 from infrastructure.extractor import SpaCySkillExtractor
 from infrastructure.semantic import SBERTSemanticMatcher
@@ -205,6 +206,37 @@ def display_results(result, taxonomy_name: str):
             print(f"    ✗ Missing Skills: None")
         
         print()
+
+    if result.strength_profile:
+        sp = result.strength_profile
+        print_section("Candidate Strength & Archetype Profile")
+        print(f"  Primary Role Archetype: {sp.primary_archetype}\n")
+
+        print("  Top Demonstrated Strengths:\n")
+        max_w = 76
+        for idx, st in enumerate(sp.top_strengths, 1):
+            title_header = f"  [{idx}] {st.title} "
+            dash_len = max(0, max_w - len(title_header) - 2)
+            print(f"  ┌──{title_header}{'─' * dash_len}┐")
+            print(f"  │ Category:       {st.category}")
+            print(f"  │ Match Score:    {st.similarity_score * 100:.1f}%")
+            print("  │")
+            print("  │ CV Evidence:")
+            for wrapped_line in textwrap.wrap(f'"{st.cv_evidence}"', width=max_w - 8):
+                print(f"  │   {wrapped_line}")
+            print("  │")
+            print("  │ Matched Job Requirement:")
+            for wrapped_line in textwrap.wrap(f'"{st.matched_requirement}"', width=max_w - 8):
+                print(f"  │   {wrapped_line}")
+            print(f"  └{'─' * (max_w - 2)}┘\n")
+
+        if sp.value_add_strengths:
+            print(f"  Value-Add Bonus Skills (Exceeding JD Requirements):")
+            print(f"    • {', '.join(sp.value_add_strengths)}\n")
+
+
+
+
 
 
 def run_match(cv_text: str, jd_text: str, taxonomy_name: str, semantic_weight: float):

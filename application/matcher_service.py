@@ -2,6 +2,7 @@ from __future__ import annotations
 from domain.models import MatchResult, CategoryReport
 from infrastructure.extractor import SpaCySkillExtractor
 from infrastructure.semantic import SBERTSemanticMatcher
+from application.strength_service import CandidateStrengthAnalyzer
 
 class CVJobMatcherService:
     def __init__(
@@ -14,6 +15,10 @@ class CVJobMatcherService:
         self.semantic_matcher = semantic_matcher
         self.semantic_weight = semantic_weight
         self.skill_weight = 1.0 - semantic_weight
+        self.strength_analyzer = CandidateStrengthAnalyzer(
+            skill_extractor=self.skill_extractor,
+            semantic_matcher=self.semantic_matcher
+        )
 
     def evaluate(self, cv_text: str, jd_text: str) -> MatchResult:
         semantic_score = self.semantic_matcher.compute_similarity(cv_text, jd_text)
@@ -57,9 +62,13 @@ class CVJobMatcherService:
         overall_skill_score = (total_matched_skills / total_jd_skills) if total_jd_skills > 0 else 0.0
         final_score = (self.semantic_weight * semantic_score) + (self.skill_weight * overall_skill_score)
 
+        # Generate candidate strength profile
+        strength_profile = self.strength_analyzer.analyze_profile(cv_text, jd_text)
+
         return MatchResult(
             final_score=final_score,
             semantic_score=semantic_score,
             skill_score=overall_skill_score,
-            category_reports=category_reports
+            category_reports=category_reports,
+            strength_profile=strength_profile
         )
