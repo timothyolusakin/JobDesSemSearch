@@ -6,9 +6,10 @@
 
 Unlike traditional keyword-only search systems, **JobDesSemSearch** leverages a hybrid matching engine:
 1. **Dynamic, Versioned Taxonomy System**: Stored in PostgreSQL with an append-only event sourcing version model.
-2. **Sentence-Level SBERT Semantic Embedding**: Uses `sentence-transformers` (`all-MiniLM-L6-v2`) to capture context, achievements, and implicit semantic alignment.
-3. **Candidate Strength Profiling**: Chunks text at the sentence level to extract top candidate strengths accompanied by **direct CV evidence quotes** and matched job requirements.
-4. **Privacy-Preserving Analytics**: Tracks total visits and match evaluations with SHA-256 IP anonymization.
+2. **Skill Gap Learning Path Engine**: Generates personalized remediation plans with curated course, documentation, and certification recommendations for missing skills.
+3. **Sentence-Level SBERT Semantic Embedding**: Uses `sentence-transformers` (`all-MiniLM-L6-v2`) to capture context, achievements, and implicit semantic alignment.
+4. **Candidate Strength Profiling**: Chunks text at the sentence level to extract top candidate strengths accompanied by **direct CV evidence quotes** and matched job requirements.
+5. **Privacy-Preserving Analytics**: Tracks total visits and match evaluations with SHA-256 IP anonymization.
 
 ---
 
@@ -19,13 +20,14 @@ The project strictly follows **Domain-Driven Design (DDD)** principles to decoup
 ```
 JobDesSemSearch/
 ├── domain/                      # LAYER 1: Core Domain Entities & Business Rules
-│   ├── models.py                # Value objects (MatchResult, TaxonomyAggregate, TaxonomyEvent, VisitorMetrics, etc.)
+│   ├── models.py                # Value objects (MatchResult, LearningResource, SkillGapRemediationPlan, etc.)
 │   └── taxonomies.py            # ITaxonomyRepository interface & BaseTaxonomy dynamic wrapper
 │
 ├── application/                 # LAYER 2: Application Use Cases & Orchestration Services
 │   ├── matcher_service.py       # CVJobMatcherService orchestration
 │   ├── strength_service.py      # CandidateStrengthAnalyzer use case
 │   ├── taxonomy_service.py      # TaxonomyApplicationService (Create, Edit, Read, Rollback)
+│   ├── learning_path_service.py # LearningPathApplicationService (Skill Gap Remediation Plan use case)
 │   └── analytics_service.py     # Analytics & visitor tracking use case
 │
 ├── infrastructure/              # LAYER 3: External Adapters & Technical Infrastructure
@@ -40,12 +42,13 @@ JobDesSemSearch/
 │       ├── controllers.py       # Web HTTP route handlers & DTO mappers
 │       ├── app.py               # Flask application factory
 │       ├── templates/
-│       │   ├── index.html       # HTML5 Jinja2 SSR template
+│       │   ├── index.html       # HTML5 Jinja2 SSR template with Learning Path Dashboard
 │       │   └── taxonomy_admin.html # Web UI for editing taxonomies & version history timeline
 │       └── static/
 │           └── style.css        # Vanilla CSS design system (Dark mode & glassmorphism)
 │
 ├── tests/                       # Automated Unit Test Suite
+│   ├── test_learning_path_service.py # Unit tests for Skill Gap Learning Path & Rollback Atomic Behavior
 │   ├── test_postgres_taxonomy_repository.py # Unit tests for versioned taxonomy event sourcing
 │   ├── test_strength_service.py # Unit tests for chunking & strength profiling
 │   └── test_web_interface.py    # Unit tests for web controllers & analytics
@@ -59,25 +62,11 @@ JobDesSemSearch/
 
 ---
 
-## 3. Dynamic Versioned Taxonomy Architecture
+## 3. Atomic Versioned Learning Path Integration
 
-### 3.1. Append-Only Event Sourcing Schema
-```sql
-CREATE TABLE IF NOT EXISTS taxonomy_versions (
-    id SERIAL PRIMARY KEY,
-    version INT NOT NULL UNIQUE,
-    action_type VARCHAR(50) NOT NULL,      -- 'ADDED', 'EDITED', 'ROLLBACK'
-    target_taxonomy VARCHAR(255) NOT NULL, -- Name of affected taxonomy or 'ALL'
-    data JSONB NOT NULL,                   -- Complete aggregate JSON snapshot
-    updated_by VARCHAR(255) NOT NULL DEFAULT 'system',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-```
+Because learning resources are embedded inside `taxonomy_versions.data` JSONB snapshots, adding or modifying resources in a taxonomy creates a new immutable version. 
 
-### 3.2. Key Versioning Rules
-- **No Deletion Permitted (Audit Policy)**: Taxonomies cannot be hard-deleted. Only `ADDED`, `EDITED`, and `ROLLBACK` actions exist.
-- **Automatic Default Seeding**: If the database table is empty, Version 1 is automatically seeded with default data (*Data Engineering*, *Data Science*, *Analytics Engineering*).
-- **Instant Version Rollbacks**: Restoring a historical version appends a new snapshot version (`version = max_version + 1`) with `action_type = 'ROLLBACK'`.
+Restoring a previous version via `rollback_to_version` automatically restores the exact historical state of learning resources for all skills.
 
 ---
 
@@ -89,11 +78,6 @@ docker compose up --build
 ```
 > Open matcher: **`http://localhost:8285`**  
 > Open taxonomy admin: **`http://localhost:8285/taxonomies/admin`**
-
-### Running Web Application (Local Python Fallback)
-```bash
-python app.py
-```
 
 ### Running Automated Test Suite
 ```bash

@@ -46,6 +46,23 @@ class VisitorMetrics:
     unique_visitors: int
 
 
+@dataclass(frozen=True)
+class LearningResource:
+    name: str
+    url: str
+    type: str = "Course"       # Course, Documentation, Certification, Book
+    est_hours: float = 5.0
+    cost: str = "Free"
+
+
+@dataclass(frozen=True)
+class SkillGapRemediationPlan:
+    missing_skills: list[str]
+    total_est_hours: float
+    recommended_resources: dict[str, list[LearningResource]]
+
+
+
 from enum import Enum
 from typing import Dict, List, Optional
 

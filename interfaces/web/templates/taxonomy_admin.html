@@ -3,90 +3,100 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Taxonomy Management & Version History - JobDesSemSearch</title>
-    <link rel="stylesheet" href="{{ url_for('web.static', filename='style.css') }}">
+    <title>Taxonomy & Learning Path Management - JobDesSemSearch</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('web.static', filename='style.css') }}">
     <style>
-        .admin-nav {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 20px;
-        }
-        .admin-grid {
+        .admin-layout {
             display: grid;
-            grid-template-columns: 1.2fr 1fr;
+            grid-template-columns: 1fr 1fr;
             gap: 24px;
         }
-        @media (max-width: 900px) {
-            .admin-grid { grid-template-columns: 1fr; }
+        @media (max-width: 1024px) {
+            .admin-layout {
+                grid-template-columns: 1fr;
+            }
         }
         .json-editor {
-            font-family: monospace;
-            min-height: 280px;
-            background-color: #090d16;
+            width: 100%;
+            height: 220px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.85rem;
+            background: #0f172a;
             color: #38bdf8;
-            padding: 12px;
+            border: 1px solid #334155;
             border-radius: 8px;
-            border: 1px solid #1e293b;
-            font-size: 0.9rem;
+            padding: 12px;
+            box-sizing: border-box;
+            resize: vertical;
         }
         .timeline {
             display: flex;
             flex-direction: column;
             gap: 12px;
-            max-height: 500px;
+            max-height: 580px;
             overflow-y: auto;
             padding-right: 6px;
         }
         .timeline-item {
-            background: #0f172a;
-            border: 1px solid #1e293b;
-            border-radius: 10px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 8px;
             padding: 12px 16px;
             display: flex;
             justify-content: space-between;
             align-items: center;
         }
-        .action-badge {
-            padding: 2px 8px;
-            border-radius: 4px;
-            font-size: 0.75rem;
+        .version-num {
             font-weight: 700;
+            color: #a5b4fc;
+            font-size: 0.95rem;
+        }
+        .action-badge {
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 4px;
             text-transform: uppercase;
         }
-        .action-ADDED { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
-        .action-EDITED { background: rgba(99, 102, 241, 0.2); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.4); }
-        .action-ROLLBACK { background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); }
-        .version-num {
-            font-weight: 800;
-            color: #818cf8;
-        }
+        .action-ADDED { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+        .action-EDITED { background: rgba(234, 179, 8, 0.2); color: #facc15; }
+        .action-ROLLBACK { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+
         .btn-rollback {
-            background-color: rgba(245, 158, 11, 0.15);
-            color: #fcd34d;
-            border: 1px solid rgba(245, 158, 11, 0.4);
-            padding: 4px 10px;
+            background: #334155;
+            color: #f3f4f6;
+            border: none;
+            padding: 6px 12px;
+            font-size: 0.78rem;
             border-radius: 6px;
-            font-size: 0.8rem;
             cursor: pointer;
-            transition: all 0.2s;
+            transition: all 0.2s ease;
         }
         .btn-rollback:hover {
-            background-color: rgba(245, 158, 11, 0.3);
+            background: #475569;
+            color: #ffffff;
+        }
+        .section-tab-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 10px;
+            margin-bottom: 16px;
         }
     </style>
 </head>
 <body>
-    <div class="app-container">
-        <!-- Header -->
-        <header class="header">
+    <div class="container">
+        <!-- Navigation Header -->
+        <header class="header" style="margin-bottom: 24px;">
             <div class="brand">
-                <div class="logo-icon">📚</div>
+                <div class="logo">⚙️</div>
                 <div>
-                    <h1>Dynamic Taxonomy Management & Audit System</h1>
+                    <h1>Taxonomy & Learning Path Admin</h1>
                     <p class="subtitle">Version-Controlled PostgreSQL Event Sourcing Architecture</p>
                 </div>
             </div>
@@ -95,65 +105,132 @@
             </a>
         </header>
 
-        <div class="admin-grid">
-            <!-- Left: Add / Edit Taxonomy Form -->
-            <div class="card">
-                <h2>Create or Update Taxonomy</h2>
-                <p class="subtitle" style="margin-bottom: 16px;">
-                    Changes are saved as immutable, append-only version snapshots in PostgreSQL.
-                </p>
-
-                <form action="{{ url_for('web.save_taxonomy') }}" method="POST">
-                    <div class="form-group" style="margin-bottom: 16px;">
-                        <label for="taxonomy_name" class="form-label">Taxonomy Name</label>
-                        <input type="text" name="taxonomy_name" id="taxonomy_name" class="form-select" placeholder="e.g., Data Engineering or MLOps Engineering" required>
+        <!-- Main Active Taxonomy Selector -->
+        <div class="card" style="margin-bottom: 24px; padding: 16px 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <span style="font-size: 1.2rem;">📂</span>
+                    <div>
+                        <strong style="color: #f3f4f6; font-size: 1.05rem;">Active Target Taxonomy:</strong>
+                        <span style="color: #a5b4fc; font-weight: 600;">{{ selected_tax_name }}</span>
                     </div>
+                </div>
 
-                    <div class="form-group" style="margin-bottom: 20px;">
-                        <label for="categories_json" class="form-label">Categories & Skills (JSON format)</label>
-                        <textarea name="categories_json" id="categories_json" class="json-editor" required>{
-  "Machine Learning": ["PyTorch", "XGBoost", "Scikit-Learn"],
-  "Infrastructure": ["Docker", "Kubernetes", "Terraform"]
-}</textarea>
-                    </div>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <label for="select_active_tax" style="font-size: 0.88rem; color: #9ca3af;">Switch Taxonomy:</label>
+                    <select id="select_active_tax" class="form-select" style="width: auto; padding: 6px 14px;" onchange="location.href='?selected_tax=' + encodeURIComponent(this.value)">
+                        {% for tax_name in active_taxonomies.keys() %}
+                        <option value="{{ tax_name }}" {% if tax_name == selected_tax_name %}selected{% endif %}>{{ tax_name }}</option>
+                        {% endfor %}
+                        <option value="NEW_TAXONOMY">+ Create New Taxonomy</option>
+                    </select>
+                </div>
+            </div>
+        </div>
 
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">
-                            💾 Save Taxonomy Snapshot
-                        </button>
+        <div class="admin-layout">
+            <!-- Left Side: Two Separated Editors (Categories vs Learning Paths) -->
+            <div style="display: flex; flex-direction: column; gap: 24px;">
+                
+                <!-- Editor 1: Taxonomy & Skill Categories -->
+                <div class="card">
+                    <div class="section-tab-header">
+                        <span style="font-size: 1.2rem;">📁</span>
+                        <h2 style="margin: 0; font-size: 1.15rem;">1. Edit Skill Categories</h2>
                     </div>
-                </form>
+                    <p class="subtitle" style="margin-bottom: 16px;">
+                        Manage categories and skill terms for <strong>{{ selected_tax_name }}</strong>.
+                    </p>
+
+                    <form action="{{ url_for('web.save_categories') }}" method="POST">
+                        <div class="form-group" style="margin-bottom: 14px;">
+                            <label for="taxonomy_name" class="form-label">Taxonomy Name</label>
+                            <input type="text" name="taxonomy_name" id="taxonomy_name" class="form-select" value="{% if selected_tax_name != 'NEW_TAXONOMY' %}{{ selected_tax_name }}{% endif %}" placeholder="e.g., Data Engineering or Law" required>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 16px;">
+                            <label for="categories_json" class="form-label">Category to Skill Mapping (JSON)</label>
+                            <textarea name="categories_json" id="categories_json" class="json-editor" required>{{ categories_json }}</textarea>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary" style="width: 100%;">
+                                💾 Save Skill Categories Snapshot
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Editor 2: Skill Learning Path Resources -->
+                <div class="card">
+                    <div class="section-tab-header">
+                        <span style="font-size: 1.2rem;">🎓</span>
+                        <h2 style="margin: 0; font-size: 1.15rem;">2. Edit Skill Learning Path</h2>
+                    </div>
+                    <p class="subtitle" style="margin-bottom: 16px;">
+                        Attach learning resources (courses, documentation, est. hours) to skills in <strong>{{ selected_tax_name }}</strong>.
+                    </p>
+
+                    <form action="{{ url_for('web.save_resources') }}" method="POST">
+                        <input type="hidden" name="taxonomy_name" value="{{ selected_tax_name }}">
+                        
+                        <div class="form-group" style="margin-bottom: 14px;">
+                            <label for="skill_name_select" class="form-label">Select Skill to Configure:</label>
+                            {% if all_skills %}
+                            <select id="skill_name_select" name="skill_name" class="form-select" onchange="location.href='?selected_tax={{ selected_tax_name | urlencode }}&selected_skill=' + encodeURIComponent(this.value)">
+                                {% for sk in all_skills %}
+                                <option value="{{ sk }}" {% if sk == selected_skill %}selected{% endif %}>{{ sk }}</option>
+                                {% endfor %}
+                            </select>
+                            {% else %}
+                            <input type="text" name="skill_name" class="form-select" placeholder="Enter skill name (e.g. Airflow)" required>
+                            {% endif %}
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 16px;">
+                            <label for="resources_json" class="form-label">Learning Resources Array for [{{ selected_skill }}] (JSON)</label>
+                            <textarea name="resources_json" id="resources_json" class="json-editor" required>{{ skill_resources_json }}</textarea>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary" style="width: 100%; background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
+                                🎓 Save Learning Resources for {{ selected_skill }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
             </div>
 
-            <!-- Right: Audit Version History & Rollback -->
-            <div class="card">
-                <h2>Version Audit Log & Rollbacks</h2>
-                <p class="subtitle" style="margin-bottom: 16px;">
-                    Every mutation is logged with zero deletion. Restoring a version appends a new snapshot.
-                </p>
+            <!-- Right Side: Audit Version History & Rollback -->
+            <div>
+                <div class="card">
+                    <h2>Version Audit Log & Rollbacks</h2>
+                    <p class="subtitle" style="margin-bottom: 16px;">
+                        Every category and learning path update is logged in PostgreSQL. Restoring a version appends a new snapshot.
+                    </p>
 
-                <div class="timeline">
-                    {% for v in history %}
-                    <div class="timeline-item">
-                        <div>
-                            <span class="version-num">V{{ v.version }}</span> &bull; 
-                            <span class="action-badge action-{{ v.action_type }}">{{ v.action_type }}</span>
-                            <div style="font-size: 0.85rem; color: #9ca3af; margin-top: 4px;">
-                                Target: <strong>{{ v.target_taxonomy }}</strong> &bull; By: <strong>{{ v.updated_by }}</strong>
+                    <div class="timeline">
+                        {% for v in history %}
+                        <div class="timeline-item">
+                            <div>
+                                <span class="version-num">V{{ v.version }}</span> &bull; 
+                                <span class="action-badge action-{{ v.action_type }}">{{ v.action_type }}</span>
+                                <div style="font-size: 0.83rem; color: #9ca3af; margin-top: 4px;">
+                                    Target: <strong>{{ v.target_taxonomy }}</strong> &bull; By: <strong>{{ v.updated_by }}</strong>
+                                </div>
+                            </div>
+
+                            <div>
+                                <form action="{{ url_for('web.rollback_taxonomy') }}" method="POST" style="margin: 0;">
+                                    <input type="hidden" name="version" value="{{ v.version }}">
+                                    <button type="submit" class="btn-rollback" title="Restore snapshot state of Version {{ v.version }}">
+                                        ↺ Restore V{{ v.version }} State
+                                    </button>
+                                </form>
                             </div>
                         </div>
-
-                        <div>
-                            <form action="{{ url_for('web.rollback_taxonomy') }}" method="POST" style="margin: 0;">
-                                <input type="hidden" name="version" value="{{ v.version }}">
-                                <button type="submit" class="btn-rollback" title="Restore snapshot state of Version {{ v.version }} as a new append-only version">
-                                    ↺ Restore V{{ v.version }} State
-                                </button>
-                            </form>
-
-                        </div>
+                        {% endfor %}
                     </div>
-                    {% endfor %}
                 </div>
             </div>
         </div>

@@ -227,11 +227,58 @@
                         </div>
                     </div>
                     {% endfor %}
-                </div>
-            </div>
+                    <!-- Skill Gap Learning Path Recommendation Engine -->
+                    {% if remediation_plan and remediation_plan.missing_skills %}
+                    <div class="card learning-path-card" style="margin-top: 24px;">
+                        <div class="section-title-row">
+                            <h2>🎓 Bridge Your Skill Gap - Recommended Learning Path</h2>
+                            <div class="archetype-badge"
+                                style="background: rgba(99, 102, 241, 0.15); border-color: rgba(99, 102, 241, 0.4);">
+                                <span class="badge-label">Est. Learning Time</span>
+                                <span class="badge-title" style="color: #a5b4fc;">{{ remediation_plan.total_est_hours }}
+                                    Hours</span>
+                            </div>
+                        </div>
+
+                        <p class="subtitle" style="margin-bottom: 20px;">
+                            Personalized learning resources curated to bridge identified skill gaps in this evaluation:
+                        </p>
+
+                        <div class="strengths-grid">
+                            {% for skill, res_list in remediation_plan.recommended_resources.items() %}
+                            <div class="strength-item-card" style="border-left: 3px solid var(--accent-rose);">
+                                <div class="strength-card-header">
+                                    <span class="tag tag-missing" style="font-size: 0.85rem; padding: 4px 10px;">Missing
+                                        Skill: {{ skill }}</span>
+                                </div>
+                                <div class="evidence-block">
+                                    {% for res in res_list %}
+                                    <div
+                                        style="display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 10px 14px; border-radius: 8px; margin-top: 8px;">
+                                        <div>
+                                            <span style="font-weight: 600; color: #f3f4f6;">{{ res.name }}</span>
+                                            <div style="font-size: 0.78rem; color: #9ca3af; margin-top: 2px;">
+                                                Type: <strong>{{ res.type }}</strong> &bull; Est: <strong>{{
+                                                    res.est_hours }} hrs</strong> &bull; Cost: <strong>{{ res.cost
+                                                    }}</strong>
+                                            </div>
+                                        </div>
+                                        <a href="{{ res.url }}" target="_blank" class="btn btn-primary"
+                                            style="padding: 6px 12px; font-size: 0.8rem; text-decoration: none;">
+                                            🔗 Open Resource ↗
+                                        </a>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
 
         </section>
         {% endif %}
+
 
         <!-- Footer -->
         <footer class="footer">
