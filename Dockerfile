@@ -24,4 +24,4 @@ COPY . .
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONPATH=/app:$PYTHONPATH
 
-CMD ["python", "cli.py"]
+CMD ["python", "app.py"]
