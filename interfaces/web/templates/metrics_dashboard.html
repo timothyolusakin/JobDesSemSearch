@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JobDesSemSearch - Testing Analytics Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('web.static', filename='style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        .admin-header {
+            border-bottom: 2px solid rgba(99, 102, 241, 0.2);
+            padding-bottom: 12px;
+            margin-bottom: 24px;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+            margin-bottom: 24px;
+        }
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .detail-row:last-child {
+            border-bottom: none;
+        }
+        .dist-bar-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-top: 8px;
+        }
+        .dist-label {
+            width: 60px;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+        .dist-bar-bg {
+            flex-grow: 1;
+            height: 8px;
+            background: #1f2937;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+        .dist-bar-fill {
+            height: 100%;
+            background: var(--accent-indigo);
+            border-radius: 999px;
+        }
+        .dist-count {
+            width: 30px;
+            text-align: right;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+        .badge-info {
+            background: rgba(16, 185, 129, 0.15);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            color: #34d399;
+            padding: 4px 8px;
+            border-radius: var(--radius-sm);
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="brand">
+                <div class="logo-icon">📊</div>
+                <div>
+                    <h1>System Analytics</h1>
+                    <p class="subtitle">Anonymized Testing & Evaluation Metrics</p>
+                </div>
+            </div>
+            <a href="{{ url_for('web.index') }}" class="btn btn-primary" style="text-decoration: none; font-size: 0.9rem;">
+                Back to Matcher ↗
+            </a>
+        </header>
+
+        <!-- Main Stats Grid -->
+        <div class="stats-grid">
+            <!-- Visitor volume Card -->
+            <div class="card">
+                <h3 class="admin-header" style="color: #60a5fa;">👥 Engagement Overview</h3>
+                <div class="detail-row">
+                    <span class="subtitle">Total Page Visits</span>
+                    <strong style="font-size: 1.15rem;">{{ metrics.total_visits }}</strong>
+                </div>
+                <div class="detail-row">
+                    <span class="subtitle">Unique Visitors (Hashed IPs)</span>
+                    <strong style="font-size: 1.15rem;">{{ metrics.unique_visitors }}</strong>
+                </div>
+                <div class="detail-row">
+                    <span class="subtitle">Match Actions Completed</span>
+                    <strong style="font-size: 1.15rem; color: var(--accent-emerald);">{{ metrics.total_matches }}</strong>
+                </div>
+            </div>
+
+            <!-- Performance Card -->
+            <div class="card">
+                <h3 class="admin-header" style="color: #c084fc;">⚡ Matcher Diagnostics</h3>
+                <div class="detail-row">
+                    <span class="subtitle">Average Evaluation Time</span>
+                    <strong>{{ metrics.avg_latency_sec }} seconds</strong>
+                </div>
+                <div class="detail-row">
+                    <span class="subtitle">Average CV Length</span>
+                    <strong>{{ '{:,.0f}'.format(metrics.avg_cv_char_count) }} characters</strong>
+                </div>
+                <div class="detail-row">
+                    <span class="subtitle">Average JD Length</span>
+                    <strong>{{ '{:,.0f}'.format(metrics.avg_jd_char_count) }} characters</strong>
+                </div>
+            </div>
+
+            <!-- Match Score Card -->
+            <div class="card">
+                <h3 class="admin-header" style="color: #f472b6;">🎯 Calibration Results</h3>
+                <div class="detail-row" style="margin-bottom: 12px;">
+                    <span class="subtitle">Average Match Score</span>
+                    <strong style="font-size: 1.3rem; color: var(--accent-indigo);">{{ metrics.average_score }}%</strong>
+                </div>
+                
+                <span class="subtitle" style="display: block; margin-bottom: 6px;">Score Distribution:</span>
+                {% set total = [1] %}
+                {% if metrics.total_matches > 0 %}
+                    {% set _ = total.append(metrics.total_matches) %}
+                {% endif %}
+                {% set max_matches = total[-1] %}
+                
+                {% for bucket, count in metrics.score_distribution.items() %}
+                <div class="dist-bar-container">
+                    <span class="dist-label">{{ bucket }}%</span>
+                    <div class="dist-bar-bg">
+                        <div class="dist-bar-fill" style="width: {{ (count / max_matches) * 100 }}%"></div>
+                    </div>
+                    <span class="dist-count">{{ count }}</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Missing Skills & Gaps Row -->
+        <div class="card">
+            <h2 class="admin-header" style="color: #fb7185;">🔍 Aggregated Skill Gaps by Job Category</h2>
+            <p class="subtitle" style="margin-bottom: 16px;">
+                Identified missing skills across all match evaluations, grouped by role taxonomy category.
+            </p>
+            {% if metrics.top_missing_skills %}
+                {% for cat_name, skill_list in metrics.top_missing_skills.items() %}
+                    {% if skill_list %}
+                    <div style="margin-bottom: 24px;">
+                        <h3 style="color: var(--accent-indigo); margin-bottom: 12px; font-size: 1.1rem; border-left: 3px solid var(--accent-indigo); padding-left: 8px;">
+                            {{ cat_name }}
+                        </h3>
+                        <div style="display: flex; flex-direction: column; gap: 8px; margin-left: 12px;">
+                            {% for skill, count in skill_list %}
+                            <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.02); padding: 10px 16px; border-radius: var(--radius-sm); border: 1px solid rgba(255,255,255,0.05);">
+                                <span style="font-weight: 500; color: #f3f4f6;">{{ skill }}</span>
+                                <span class="badge-info">{{ count }} times missing</span>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+                {% endfor %}
+            {% else %}
+            <p style="color: var(--text-muted); font-style: italic;">No match analytics recorded yet.</p>
+            {% endif %}
+        </div>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>JobDesSemSearch &copy; {{ 2026 }} &bull; Privacy Preserved Dashboard</p>
+        </footer>
+    </div>
+</body>
+</html>

@@ -1,6 +1,7 @@
 from __future__ import annotations
 import json
 import hashlib
+import time
 from flask import Blueprint, request, render_template, redirect, url_for, flash
 from domain.taxonomies import BaseTaxonomy
 from infrastructure.extractor import SpaCySkillExtractor
@@ -57,7 +58,7 @@ def _get_client_id() -> str:
 @web_bp.route("/", methods=["GET"])
 def index():
     visitor_id = _get_client_id()
-    metrics = _analytics_service.log_page_visit(visitor_id)
+    _analytics_service.log_page_visit(visitor_id)
     active_taxonomies = _taxonomy_service.get_active_taxonomies()
     taxonomy_list = list(active_taxonomies.keys())
     default_taxonomy = taxonomy_list[0] if taxonomy_list else "Data Engineering"
@@ -70,8 +71,7 @@ def index():
         cv_text="",
         jd_text="",
         result=None,
-        remediation_plan=None,
-        metrics=metrics
+        remediation_plan=None
     )
 
 
@@ -98,14 +98,27 @@ def match():
         error_message = "Please provide both a CV and a Job Description to perform evaluation."
     else:
         try:
+            start_time = time.time()
             matcher = get_matcher(taxonomy_key, semantic_weight)
             result = matcher.evaluate(cv_text, jd_text)
             remediation_plan = _learning_path_service.generate_remediation_plan(result, taxonomy_key)
-            _analytics_service.log_match_evaluation()
+            elapsed_time = time.time() - start_time
+            
+            # Extract missing skills for analytics logging
+            missing_skills = []
+            if remediation_plan and remediation_plan.missing_skills:
+                missing_skills = list(remediation_plan.missing_skills)
+            
+            _analytics_service.log_match_evaluation(
+                score=result.final_score,
+                latency_sec=elapsed_time,
+                cv_char_count=len(cv_text),
+                jd_char_count=len(jd_text),
+                missing_skills=missing_skills,
+                job_category=taxonomy_key
+            )
         except Exception as e:
             error_message = f"Evaluation Error: {str(e)}"
-
-    metrics = _analytics_service.fetch_metrics()
 
     return render_template(
         "index.html",
@@ -116,8 +129,7 @@ def match():
         jd_text=jd_text,
         result=result,
         remediation_plan=remediation_plan,
-        error_message=error_message,
-        metrics=metrics
+        error_message=error_message
     )
 
 
@@ -236,3 +248,9 @@ def rollback_taxonomy():
         print(f"Taxonomy Rollback Error: {e}")
 
     return redirect(url_for("web.taxonomy_admin"))
+
+
+@web_bp.route("/admin/metrics", methods=["GET"])
+def metrics_dashboard():
+    metrics = _analytics_service.fetch_metrics()
+    return render_template("metrics_dashboard.html", metrics=metrics)

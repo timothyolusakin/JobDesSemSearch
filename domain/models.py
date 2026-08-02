@@ -44,6 +44,12 @@ class VisitorMetrics:
     total_visits: int
     total_matches: int
     unique_visitors: int
+    average_score: float = 0.0
+    score_distribution: dict[str, int] = None
+    avg_latency_sec: float = 0.0
+    avg_cv_char_count: float = 0.0
+    avg_jd_char_count: float = 0.0
+    top_missing_skills: dict[str, list[tuple[str, int]]] = None
 
 
 @dataclass(frozen=True)
