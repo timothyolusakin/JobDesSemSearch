@@ -12,6 +12,7 @@ from application.analytics_service import AnalyticsService
 from application.taxonomy_service import TaxonomyApplicationService
 
 from application.learning_path_service import LearningPathApplicationService
+from utils.validation import InputValidator
 
 web_bp = Blueprint("web", __name__, template_folder="templates", static_folder="static")
 
@@ -39,7 +40,7 @@ def get_matcher(taxonomy_key: str, semantic_weight: float) -> CVJobMatcherServic
         semantic_matcher=get_semantic_matcher(),
         semantic_weight=semantic_weight
     )
-    # Inject active taxonomies dictionary into analyzer for dynamic archetype scoring
+    # Inject active taxonomies dictionary into archetype scoring
     matcher.strength_analyzer.all_taxonomies = active_taxonomies
     return matcher
 
@@ -71,7 +72,8 @@ def index():
         cv_text="",
         jd_text="",
         result=None,
-        remediation_plan=None
+        remediation_plan=None,
+        warnings=[]
     )
 
 
@@ -93,32 +95,42 @@ def match():
     result = None
     remediation_plan = None
     error_message = None
+    warnings = []
 
-    if not cv_text or not jd_text:
-        error_message = "Please provide both a CV and a Job Description to perform evaluation."
-    else:
-        try:
-            start_time = time.time()
-            matcher = get_matcher(taxonomy_key, semantic_weight)
-            result = matcher.evaluate(cv_text, jd_text)
-            remediation_plan = _learning_path_service.generate_remediation_plan(result, taxonomy_key)
-            elapsed_time = time.time() - start_time
-            
-            # Extract missing skills for analytics logging
-            missing_skills = []
-            if remediation_plan and remediation_plan.missing_skills:
-                missing_skills = list(remediation_plan.missing_skills)
-            
-            _analytics_service.log_match_evaluation(
-                score=result.final_score,
-                latency_sec=elapsed_time,
-                cv_char_count=len(cv_text),
-                jd_char_count=len(jd_text),
-                missing_skills=missing_skills,
-                job_category=taxonomy_key
-            )
-        except Exception as e:
-            error_message = f"Evaluation Error: {str(e)}"
+    try:
+        matcher = get_matcher(taxonomy_key, semantic_weight)
+    except Exception as e:
+        matcher = None
+        error_message = f"Initialization Error: {str(e)}"
+
+    if not error_message:
+        is_valid, val_err, warnings = InputValidator.validate_all(
+            cv_text, jd_text, taxonomy_key, matcher
+        )
+        if not is_valid:
+            error_message = val_err
+        else:
+            try:
+                start_time = time.time()
+                result = matcher.evaluate(cv_text, jd_text)
+                remediation_plan = _learning_path_service.generate_remediation_plan(result, taxonomy_key)
+                elapsed_time = time.time() - start_time
+                
+                # Extract missing skills for analytics logging
+                missing_skills = []
+                if remediation_plan and remediation_plan.missing_skills:
+                    missing_skills = list(remediation_plan.missing_skills)
+                
+                _analytics_service.log_match_evaluation(
+                    score=result.final_score,
+                    latency_sec=elapsed_time,
+                    cv_char_count=len(cv_text),
+                    jd_char_count=len(jd_text),
+                    missing_skills=missing_skills,
+                    job_category=taxonomy_key
+                )
+            except Exception as e:
+                error_message = f"Evaluation Error: {str(e)}"
 
     return render_template(
         "index.html",
@@ -129,7 +141,8 @@ def match():
         jd_text=jd_text,
         result=result,
         remediation_plan=remediation_plan,
-        error_message=error_message
+        error_message=error_message,
+        warnings=warnings
     )
 
 

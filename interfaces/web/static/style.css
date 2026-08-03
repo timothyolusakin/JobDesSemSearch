@@ -237,6 +237,14 @@ body {
     border-radius: var(--radius-md);
 }
 
+.alert-warning {
+    background-color: rgba(245, 158, 11, 0.15);
+    border: 1px solid rgba(245, 158, 11, 0.4);
+    color: #fde047;
+    padding: 14px 20px;
+    border-radius: var(--radius-md);
+}
+
 /* Scores Grid */
 .results-container {
     display: flex;

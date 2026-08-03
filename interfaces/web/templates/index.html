@@ -31,8 +31,19 @@
 
 
         {% if error_message %}
-        <div class="alert alert-error">
+        <div class="alert alert-error" style="margin-bottom: 16px;">
             <span>⚠️ {{ error_message }}</span>
+        </div>
+        {% endif %}
+
+        {% if warnings %}
+        <div class="alert alert-warning" style="margin-bottom: 16px;">
+            <div style="font-weight: 600; margin-bottom: 6px;">⚠️ Heuristic Validation Warnings:</div>
+            <ul style="margin: 0; padding-left: 20px;">
+                {% for warning in warnings %}
+                <li style="margin-bottom: 4px;">{{ warning }}</li>
+                {% endfor %}
+            </ul>
         </div>
         {% endif %}
 
@@ -276,6 +287,55 @@
 
 
     </div>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function() {
+            const form = document.querySelector(".matcher-form");
+            const cvTextArea = document.getElementById("cv_text");
+            const jdTextArea = document.getElementById("jd_text");
+
+            form.addEventListener("submit", function(e) {
+                const cvText = cvTextArea.value.trim();
+                const jdText = jdTextArea.value.trim();
+
+                const cvWords = cvText.split(/\s+/).filter(Boolean);
+                const jdWords = jdText.split(/\s+/).filter(Boolean);
+
+                // Word count check
+                if (cvWords.length < 20) {
+                    alert("⚠️ The CV / Resume is too short (minimum 20 words). Please enter a complete CV.");
+                    cvTextArea.focus();
+                    e.preventDefault();
+                    return;
+                }
+
+                if (jdWords.length < 20) {
+                    alert("⚠️ The Job Description is too short (minimum 20 words). Please enter a complete Job Description.");
+                    jdTextArea.focus();
+                    e.preventDefault();
+                    return;
+                }
+
+                // Gibberish check: If the average word length is extremely high (> 15 chars) or low (< 2 chars)
+                const cvAvgWordLen = cvWords.reduce((acc, word) => acc + word.length, 0) / cvWords.length;
+                const jdAvgWordLen = jdWords.reduce((acc, word) => acc + word.length, 0) / jdWords.length;
+
+                if (cvAvgWordLen > 15 || cvAvgWordLen < 2.5) {
+                    alert("⚠️ The CV text contains words of unusual length. Please ensure it is standard English text.");
+                    cvTextArea.focus();
+                    e.preventDefault();
+                    return;
+                }
+
+                if (jdAvgWordLen > 15 || jdAvgWordLen < 2.5) {
+                    alert("⚠️ The Job Description contains words of unusual length. Please ensure it is standard English text.");
+                    jdTextArea.focus();
+                    e.preventDefault();
+                    return;
+                }
+            });
+        });
+    </script>
 </body>
 
 </html>
